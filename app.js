@@ -20,6 +20,8 @@ window.KC_CMS = {
       { tag: "Culture", title: "Roots Rock Showcase", desc: "Authentic Jamaican culture music celebrating heritage, resilience, and uplifting messages for international audiences." },
       { tag: "Collaborations", title: "Live Sessions & Media", desc: "Available for radio live sessions, acoustic showcases, cultural festivals, and international tour dates." }
     ],
+    videos: [],
+    flyers: [],
     mgmt: {
       bookingName: "Kimeco Official Bookings",
       bookingContact: "+1 (876) 345-8534",
@@ -68,6 +70,89 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const cms = window.KC_CMS.load();
 
+  function esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeUrl(raw) {
+    const u = String(raw || "").trim();
+    if (!u) return "";
+    if (/^(https?:\/\/|assets\/|data:(image|video)\/)/i.test(u)) return u;
+    if (/^[a-z0-9.-]+\.[a-z]{2,}\//i.test(u)) return "https://" + u;
+    return "";
+  }
+
+  function parseVideoEmbed(rawUrl) {
+    const url = safeUrl(rawUrl);
+    if (!url) return { type: "none", url: "", platform: "Video" };
+
+    // Direct video file or data URI
+    if (/^data:video\//i.test(url) || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url)) {
+      return { type: "video", url, platform: "Video", portrait: false };
+    }
+
+    // YouTube (watch, youtu.be, shorts, embed, live)
+    const ytMatch =
+      url.match(/(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/live\/)([A-Za-z0-9_-]{11})/i) ||
+      url.match(/youtube\.com\/shorts\/([A-Za-z0-9_-]{11})/i);
+    if (ytMatch) {
+      const isShort = /youtube\.com\/shorts\//i.test(url);
+      return {
+        type: "iframe",
+        src: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0`,
+        url,
+        platform: isShort ? "YouTube Shorts" : "YouTube",
+        portrait: isShort
+      };
+    }
+
+    // TikTok (/video/<id> or /embed/v2/<id>)
+    const ttMatch = url.match(/tiktok\.com\/(?:@[^/]+\/video|embed\/v2)\/(\d+)/i);
+    if (ttMatch) {
+      return {
+        type: "iframe",
+        src: `https://www.tiktok.com/embed/v2/${ttMatch[1]}`,
+        url,
+        platform: "TikTok",
+        portrait: true
+      };
+    }
+    if (/tiktok\.com/i.test(url)) {
+      return { type: "link", url, platform: "TikTok", portrait: false };
+    }
+
+    // Vimeo
+    const vmMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+    if (vmMatch) {
+      return {
+        type: "iframe",
+        src: `https://player.vimeo.com/video/${vmMatch[1]}`,
+        url,
+        platform: "Vimeo",
+        portrait: false
+      };
+    }
+
+    // Instagram Reel / Post
+    const igMatch = url.match(/instagram\.com\/(reel|p)\/([A-Za-z0-9_-]+)/i);
+    if (igMatch) {
+      return {
+        type: "iframe",
+        src: `https://www.instagram.com/${igMatch[1]}/${igMatch[2]}/embed/`,
+        url,
+        platform: igMatch[1].toLowerCase() === "reel" ? "Instagram Reel" : "Instagram",
+        portrait: true
+      };
+    }
+
+    return { type: "link", url, platform: "Video Link", portrait: false };
+  }
+
   if (document.getElementById("music")) {
     const he = document.querySelector(".hero .eyebrow");
     if (he && cms.heroEyebrow) he.innerHTML = `<span class="rasta-dots"><i></i><i></i><i></i></span> ${cms.heroEyebrow}`;
@@ -87,14 +172,76 @@ document.addEventListener("DOMContentLoaded", async () => {
       dl.innerHTML = cms.dubItems.map(x => `<li>${x}</li>`).join("");
     }
 
+    const videoSection = document.getElementById("mediaVideosSection");
+    const videoGrid = document.getElementById("mediaVideoGrid");
+    if (videoGrid) {
+      const vids = (cms.videos || []).filter(v => v && safeUrl(v.url));
+      if (videoSection) videoSection.style.display = vids.length ? "block" : "none";
+      videoGrid.innerHTML = vids.map((v) => {
+        const info = parseVideoEmbed(v.url);
+        const tagText = esc(v.platform || info.platform);
+        const titleText = esc(v.title || info.platform);
+        let playerHtml = "";
+        if (info.type === "iframe") {
+          playerHtml = `
+            <div class="video-frame ${info.portrait ? "portrait" : ""}">
+              <iframe src="${esc(info.src)}" title="${titleText}" loading="lazy" allowfullscreen allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share"></iframe>
+            </div>`;
+        } else if (info.type === "video") {
+          playerHtml = `
+            <div class="video-frame">
+              <video src="${esc(info.url)}" controls playsinline preload="metadata"></video>
+            </div>`;
+        } else {
+          playerHtml = `
+            <div class="video-link-placeholder">
+              <span class="tag tag-gold">${tagText}</span>
+              <p>Tap below to play this video directly on ${tagText}.</p>
+              <a class="btn btn-gold btn-sm" href="${esc(info.url)}" target="_blank" rel="noopener">Watch Video ↗</a>
+            </div>`;
+        }
+        return `
+          <div class="video-card">
+            ${playerHtml}
+            <div class="video-meta">
+              <div>
+                <span class="tag tag-green">${tagText}</span>
+                <h3>${titleText}</h3>
+              </div>
+              <a class="btn btn-outline btn-sm" href="${esc(info.url)}" target="_blank" rel="noopener">Open ↗</a>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
     const tourGrid = document.getElementById("tourGrid");
     if (tourGrid && cms.tours) {
       tourGrid.innerHTML = cms.tours.map((t, i) => `
         <div class="card">
-          <span class="tag ${i % 3 === 0 ? "tag-gold" : i % 3 === 1 ? "tag-green" : "tag-red"}">${t.tag}</span>
-          <h3 style="margin-top:0.65rem;">${t.title}</h3>
-          <p style="color:var(--text-muted);margin-bottom:0;font-size:0.9rem;">${t.desc}</p>
+          <span class="tag ${i % 3 === 0 ? "tag-gold" : i % 3 === 1 ? "tag-green" : "tag-red"}">${esc(t.tag)}</span>
+          <h3 style="margin-top:0.65rem;">${esc(t.title)}</h3>
+          <p style="color:var(--text-muted);margin-bottom:0;font-size:0.9rem;">${esc(t.desc)}</p>
         </div>`).join("");
+    }
+
+    const flyerSection = document.getElementById("tourFlyersSection");
+    const flyerGrid = document.getElementById("tourFlyersGrid");
+    if (flyerGrid) {
+      const flyers = (cms.flyers || []).filter(f => f && safeUrl(f.src));
+      if (flyerSection) flyerSection.style.display = flyers.length ? "block" : "none";
+      flyerGrid.innerHTML = flyers.map((f) => {
+        const src = esc(safeUrl(f.src));
+        const title = esc(f.title || "Performance Flyer");
+        const meta = esc(f.meta || "");
+        return `
+          <div class="flyer-card" data-lightbox="${src}">
+            <img src="${src}" alt="${title}" loading="lazy" />
+            <div class="flyer-cap">
+              <strong>${title}</strong>
+              ${meta ? `<span>${meta}</span>` : ""}
+            </div>
+          </div>`;
+      }).join("");
     }
 
     const alb = document.getElementById("albumGrid");

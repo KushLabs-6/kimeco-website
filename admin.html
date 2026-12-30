@@ -63,6 +63,7 @@
     <div id="adminBody" style="display:none;">
       <div class="admin-tabs">
         <button class="admin-tab active" data-panel="p-mgmt">Management &amp; Bookings</button>
+        <button class="admin-tab" data-panel="p-media">Media / Videos</button>
         <button class="admin-tab" data-panel="p-album">Photo Album</button>
         <button class="admin-tab" data-panel="p-hero">Hero, Dubplates &amp; Tours</button>
         <button class="admin-tab" data-panel="p-epk">EPK Bio</button>
@@ -87,6 +88,22 @@
           </div>
           <button class="btn btn-gold btn-sm" id="saveMgmtBtn">Save Management</button>
           <span class="status-msg" id="mgmtMsg"></span>
+        </div>
+      </div>
+
+      <!-- Media / Videos -->
+      <div class="panel" id="p-media">
+        <div class="admin-card">
+          <h3>Media &amp; Playable Video Links (YouTube, TikTok, Vimeo, Instagram, MP4)</h3>
+          <p style="color:var(--text-muted); font-size:0.88rem; margin-top:0;">Paste any video link below — it appears playable on the live website right under <strong>Stream Kimeco</strong>.</p>
+          <div class="grid-2">
+            <div class="field"><label>Video Title</label><input id="vidTitle" placeholder="e.g. Kimeco — Live Acoustic Session" /></div>
+            <div class="field"><label>Platform / Tag (optional)</label><input id="vidPlatform" placeholder="Auto-detected (YouTube, TikTok...)" /></div>
+          </div>
+          <div class="field"><label>Video URL</label><input id="vidUrl" placeholder="https://www.youtube.com/watch?v=... or https://www.tiktok.com/@.../video/..." /></div>
+          <button class="btn btn-gold btn-sm" id="addVidBtn">Save / Add Video</button>
+          <span class="status-msg" id="vidMsg"></span>
+          <div id="adminVideoList" style="margin-top:0.85rem;"></div>
         </div>
       </div>
 
@@ -125,6 +142,20 @@
           <div class="field"><label>Description</label><textarea id="tourDesc"></textarea></div>
           <button class="btn btn-gold btn-sm" id="addTourBtn">Save / Add Tour Card</button>
           <div id="adminTourList" style="margin-top:0.85rem;"></div>
+        </div>
+
+        <div class="admin-card">
+          <h3>Performance Flyers (Upload / Add / Edit / Delete)</h3>
+          <p style="color:var(--text-muted); font-size:0.88rem; margin-top:0;">Upload event flyers or paste an image URL — they appear right under <strong>Tour &amp; Performance</strong> on the live site.</p>
+          <div class="grid-2">
+            <div class="field"><label>Flyer Title / Event</label><input id="flyerTitle" placeholder="e.g. Kimeco Live in Kingston" /></div>
+            <div class="field"><label>Date / Venue (optional)</label><input id="flyerMeta" placeholder="e.g. Sat May 16 · Kingston, JA" /></div>
+          </div>
+          <div class="field"><label>Flyer Image URL</label><input id="flyerUrl" placeholder="assets/... or https://..." /></div>
+          <div class="field"><label>Or Upload Flyer Image</label><input id="flyerFile" type="file" accept="image/*" /></div>
+          <button class="btn btn-gold btn-sm" id="addFlyerBtn">Save / Add Flyer</button>
+          <span class="status-msg" id="flyerMsg"></span>
+          <div id="adminFlyerList" style="margin-top:0.85rem;"></div>
         </div>
       </div>
 
@@ -231,8 +262,10 @@
         document.getElementById("fDubTitle").value = d.dubTitle || "";
         document.getElementById("fDubDesc").value = d.dubDesc || "";
 
+        document.getElementById("adminVideoList").innerHTML = listRows(d.videos, "videos", v => `<strong>${v.title || "Video"} ${v.platform ? `(${v.platform})` : ""}</strong><div style="font-size:0.8rem;color:var(--text-muted);word-break:break-all;">${(v.url || "").slice(0, 80)}</div>`);
         document.getElementById("adminAlbList").innerHTML = listRows(d.album, "album", g => `<strong>${g.cap}</strong><div style="font-size:0.8rem;color:var(--text-muted)">${g.src.slice(0, 60)}</div>`);
         document.getElementById("adminTourList").innerHTML = listRows(d.tours, "tours", t => `<strong>${t.title} (${t.tag})</strong><div style="font-size:0.8rem;color:var(--text-muted)">${t.desc}</div>`);
+        document.getElementById("adminFlyerList").innerHTML = listRows(d.flyers, "flyers", f => `<div style="display:flex;align-items:center;gap:0.75rem;"><img src="${f.src}" alt="" style="width:44px;height:55px;object-fit:cover;border-radius:6px;border:1px solid var(--border-subtle);" /><div><strong>${f.title || "Performance Flyer"}</strong><div style="font-size:0.8rem;color:var(--text-muted)">${f.meta || (f.src || "").slice(0, 50)}</div></div></div>`);
         document.getElementById("adminEpkParaList").innerHTML = listRows(d.epkBios, "epkBios", p => `<span style="font-size:0.86rem;">${p}</span>`);
       }
 
@@ -248,13 +281,21 @@
         const d = window.KC_CMS.load();
         const item = d[key][idx];
         editCtx = { key, idx };
-        if (key === "album") {
+        if (key === "videos") {
+          document.getElementById("vidTitle").value = item.title || "";
+          document.getElementById("vidPlatform").value = item.platform || "";
+          document.getElementById("vidUrl").value = item.url || "";
+        } else if (key === "album") {
           document.getElementById("albCap").value = item.cap;
           document.getElementById("albUrl").value = item.src;
         } else if (key === "tours") {
           document.getElementById("tourTag").value = item.tag;
           document.getElementById("tourTitle").value = item.title;
           document.getElementById("tourDesc").value = item.desc;
+        } else if (key === "flyers") {
+          document.getElementById("flyerTitle").value = item.title || "";
+          document.getElementById("flyerMeta").value = item.meta || "";
+          document.getElementById("flyerUrl").value = item.src || "";
         } else if (key === "epkBios") {
           document.getElementById("epkParaInput").value = item;
         }
@@ -281,6 +322,47 @@
         };
         window.KC_CMS.save(d);
         document.getElementById("mgmtMsg").textContent = "Saved!";
+      });
+
+      document.getElementById("addVidBtn").addEventListener("click", () => {
+        const url = document.getElementById("vidUrl").value.trim();
+        const msg = document.getElementById("vidMsg");
+        if (!url) { msg.textContent = "Paste a video link first."; return; }
+        upsert("videos", {
+          title: document.getElementById("vidTitle").value.trim() || "Kimeco Video",
+          platform: document.getElementById("vidPlatform").value.trim(),
+          url
+        });
+        document.getElementById("vidTitle").value = "";
+        document.getElementById("vidPlatform").value = "";
+        document.getElementById("vidUrl").value = "";
+        msg.textContent = "Saved!";
+      });
+
+      document.getElementById("addFlyerBtn").addEventListener("click", () => {
+        const title = document.getElementById("flyerTitle").value.trim() || "Performance Flyer";
+        const meta = document.getElementById("flyerMeta").value.trim();
+        const url = document.getElementById("flyerUrl").value.trim();
+        const fileEl = document.getElementById("flyerFile");
+        const file = fileEl.files[0];
+        const msg = document.getElementById("flyerMsg");
+        const done = () => {
+          document.getElementById("flyerTitle").value = "";
+          document.getElementById("flyerMeta").value = "";
+          document.getElementById("flyerUrl").value = "";
+          fileEl.value = "";
+          msg.textContent = "Saved!";
+        };
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = () => { upsert("flyers", { src: reader.result, title, meta }); done(); };
+          reader.readAsDataURL(file);
+        } else if (url) {
+          upsert("flyers", { src: url, title, meta });
+          done();
+        } else {
+          msg.textContent = "Upload a flyer image or enter an image URL.";
+        }
       });
 
       document.getElementById("addAlbBtn").addEventListener("click", () => {
